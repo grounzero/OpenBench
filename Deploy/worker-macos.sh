@@ -31,10 +31,21 @@ export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/us
 . "$HOME/.config/openbench/worker.env"
 export OPENBENCH_USERNAME OPENBENCH_PASSWORD OPENBENCH_SERVER
 
+# The 3-4-5 tablebases are 290 files and an engine keeps each one open once it
+# has read it, so the soft open-file limit launchd hands out is raised here, for
+# this process tree alone, when it is below 1024. Both readings go to the log.
+echo "Open-file soft limit at start: $(ulimit -S -n)"
+limit=$(ulimit -S -n)
+if [ "$limit" != unlimited ] && [ "$limit" -lt 1024 ]; then
+    ulimit -S -n 1024
+fi
+echo "Open-file soft limit: $(ulimit -S -n)"
+
 # -u: launchd's stdout is a file, so Python block-buffers it and the log
 # lags the worker by kilobytes. The log is the only view of a service.
 cd "$(dirname "$0")/../Client"
 exec ../venv/bin/python3 -u client.py \
     -T "${OPENBENCH_THREADS:-6}" \
     -N 1 \
-    -I "${OPENBENCH_IDENTITY:-m5max}"
+    -I "${OPENBENCH_IDENTITY:-m5max}" \
+    --syzygy "$HOME/syzygy/3-4-5"
