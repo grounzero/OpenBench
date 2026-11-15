@@ -31,6 +31,13 @@ export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/us
 . "$HOME/.config/openbench/worker.env"
 export OPENBENCH_USERNAME OPENBENCH_PASSWORD OPENBENCH_SERVER
 
+# This is the machine scale_nps is measured on, so a base bench far below it means something
+# else held the cores while it ran. The client caches each test's first bench, which would carry
+# a contended reading into every later handout's clock, so it refuses the handout instead. Other
+# workers bench below scale_nps by design and must leave this unset.
+OPENBENCH_BENCH_FLOOR="${OPENBENCH_BENCH_FLOOR:-0.85}"
+export OPENBENCH_BENCH_FLOOR
+
 # The 3-4-5 tablebases are 290 files and an engine keeps each one open once it
 # has read it, so the soft open-file limit launchd hands out is raised here, for
 # this process tree alone, when it is below 1024. Both readings go to the log.

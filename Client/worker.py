@@ -880,6 +880,33 @@ def find_pgn_error(reason, command):
 # previous handout's games are still finishing, so it reads low and lengthens the clock.
 FIRST_BENCH = {}
 
+def bench_floor():
+
+    # The fraction of the test's scale_nps this worker's base bench must reach, or None. Only the
+    # machine scale_nps is measured on sets it: every other worker benches below it by design.
+    value = os.environ.get('OPENBENCH_BENCH_FLOOR', '')
+    if not value:
+        return None
+
+    try: floor = float(value)
+    except ValueError: floor = None
+
+    if floor is None or not 0.0 < floor <= 1.0:
+        raise ValueError('OPENBENCH_BENCH_FLOOR=%s is not a fraction above 0 and at most 1' % (value))
+    return floor
+
+def bench_floor_breach(base_nps, scale_nps, floor):
+
+    # A message refusing the handout when the base bench is under the floor, otherwise None
+    if floor is None or base_nps >= floor * scale_nps:
+        return None
+
+    below = 100.0 * (1.0 - base_nps / scale_nps)
+    return ('Refusing this handout: the base bench of %d nps is %.1f%% below the test\'s scale_nps of %d, '
+            'past this worker\'s floor (OPENBENCH_BENCH_FLOOR=%g). Something else is holding the cores '
+            'the games need; quiet the machine, and the next handout benches again.'
+            % (base_nps, below, scale_nps, floor))
+
 def determine_scale_factor(config, dev_name, base_name):
 
     # Run the benchmarks once per test, and reuse them for every later handout of it
@@ -892,6 +919,12 @@ def determine_scale_factor(config, dev_name, base_name):
     else:
         dev_nps  = safe_run_benchmarks(config, 'dev' , dev_name )
         base_nps = safe_run_benchmarks(config, 'base', base_name)
+
+        # Refused before it is kept or reported, so the next handout benches again
+        breach = bench_floor_breach(base_nps, config.workload['test']['scale_nps'], bench_floor())
+        if breach:
+            raise utils.OpenBenchContendedBenchException(breach)
+
         FIRST_BENCH[test_id] = (dev_nps, base_nps)
     ServerReporter.report_nps(config, dev_nps, base_nps)
 
@@ -1395,6 +1428,11 @@ def run_openbench_worker(client_args):
         # Caught by client.py, prompting a Client Update
         except BadVersionException:
             raise BadVersionException()
+
+        # The machine is too busy to bench fairly: say so plainly, and ask again later
+        except utils.OpenBenchContendedBenchException as error:
+            print('\n[Note] %s' % (error.message))
+            time.sleep(TIMEOUT_ERROR)
 
         # Fatal error, fully restart the Worker
         except utils.OpenBenchFatalWorkerException:
