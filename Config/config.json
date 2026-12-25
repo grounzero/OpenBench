@@ -17,7 +17,8 @@
         "Pohl.epd",
         "8moves_v3.epd",
         "DFRC_4852_v1.epd",
-        "cadence-chess960-v1.epd"
+        "cadence-chess960-v1.epd",
+        "cadence-chess960-v2.epd"
     ],
 
     "engines" : [
